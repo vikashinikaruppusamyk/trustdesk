@@ -39,6 +39,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/index.html", "/app.js", "/styles.css", "/favicon.ico",
                                 "/actuator/health", "/error").permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
+                        .requestMatchers("/actuator/prometheus").hasRole("MANAGER")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) ->
@@ -56,7 +58,9 @@ public class SecurityConfig {
     static void writeError(HttpServletResponse res, HttpStatus status, String code, String message) throws IOException {
         res.setStatus(status.value());
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        res.getWriter().write("{\"error\":{\"code\":\"" + code + "\",\"message\":\"" + message + "\"}}");
+        String requestId = org.slf4j.MDC.get(RequestIdFilter.MDC_KEY);
+        res.getWriter().write("{\"error\":{\"code\":\"" + code + "\",\"message\":\"" + message + "\""
+                + (requestId == null ? "" : ",\"request_id\":\"" + requestId + "\"") + "}}");
     }
 
     static final class TokenFilter extends OncePerRequestFilter {

@@ -48,6 +48,37 @@ class SeedAndRetrievalIT extends IntegrationTest {
     }
 
     @Test
+    void everyResponseCarriesARequestIdThatErrorsEcho() throws Exception {
+        mvc.perform(get("/api/tickets").header("Authorization", AGENT).header("X-Request-Id", "support-case-12345"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("X-Request-Id", "support-case-12345"));
+        mvc.perform(get("/api/tickets/tkt_nope").header("Authorization", AGENT))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.request_id").isString());
+        mvc.perform(get("/api/tickets"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.request_id").isString());
+    }
+
+    @Test
+    void openApiDescribesTheApi() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/tickets/{ticketId}/actions']").exists())
+                .andExpect(jsonPath("$.components.securitySchemes.bearer.scheme").value("bearer"));
+        mvc.perform(get("/api/no-such-thing").header("Authorization", AGENT)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void metricsAreForManagersOnly() throws Exception {
+        mvc.perform(get("/actuator/prometheus").header("Authorization", AGENT)).andExpect(status().isForbidden());
+        mvc.perform(get("/actuator/prometheus").header("Authorization", MANAGER))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string(Matchers.containsString("application=\"trustdesk\"")));
+    }
+
+    @Test
     void apiRequiresTokenAndManagerRole() throws Exception {
         mvc.perform(get("/api/tickets")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/tickets").header("Authorization", "Bearer wrong")).andExpect(status().isUnauthorized());

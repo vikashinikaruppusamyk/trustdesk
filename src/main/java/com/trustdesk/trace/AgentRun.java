@@ -45,6 +45,7 @@ public class AgentRun {
     private Long latencyMs;
     private Integer promptTokens;
     private Integer completionTokens;
+    private java.math.BigDecimal costUsd;
     private String error;
     private String evalRunId;
     private OffsetDateTime createdAt;

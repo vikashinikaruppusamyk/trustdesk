@@ -1,5 +1,7 @@
 # TrustDesk: AI Support Operations Agent
 
+[![CI](https://github.com/vikashinikaruppusamyk/trustdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/vikashinikaruppusamyk/trustdesk/actions/workflows/ci.yml)
+
 TrustDesk helps human support agents answer customer tickets quickly and safely. It triages each ticket, drafts a reply grounded in cited company policy, and recommends actions that run only after a human approves them. The AI proposes; deterministic code decides what is allowed.
 
 Built with Java 21, Spring Boot 4, PostgreSQL 17 full-text search, and an OpenAI-compatible model adapter (OpenRouter by default, plus a deterministic mock).
@@ -13,6 +15,7 @@ Built with Java 21, Spring Boot 4, PostgreSQL 17 full-text search, and an OpenAI
 | Approval-gated action with idempotency | `action/ToolActionService` (`create_replacement_order`, `start_refund_review` and the rest of the catalog) |
 | Guardrails for adversarial cases | `guardrail/*`, `knowledge/DocumentTrustPolicy`, `action/ActionPolicy` |
 | Minimal traces and an eval runner | `trace/*`, `eval/*`, `scripts/run-evals.ps1` |
+| Production readiness | [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md), decision records in [docs/adr](docs/adr), CI in `.github/workflows/ci.yml` |
 
 ---
 
@@ -61,6 +64,10 @@ Then run `docker compose up --build` again. `.env` is git-ignored, so the key st
 | `AGENT_TOKEN`, `MANAGER_TOKEN` | demo values | Bearer tokens for the two roles |
 | `BUSINESS_TIMEZONE` | `Asia/Kolkata` | Calendar used for return and warranty windows |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | local values | PostgreSQL connection |
+| `AI_RATE_LIMIT_PER_MINUTE` | `20` | Per-user limit on triage, draft and eval requests (`429` with `Retry-After` above it) |
+| `AI_DAILY_BUDGET_USD` | `0.50` | Daily model spend cap; above it the safe fallback runs. `0` disables |
+| `AI_DAILY_CALL_LIMIT` | `1000` | Daily model call cap. `0` disables |
+| `LOGGING_STRUCTURED_FORMAT_CONSOLE` | unset | Set to `ecs` for JSON logs |
 
 ### Run without Docker for the app (development)
 
@@ -123,6 +130,8 @@ requested --(sensitive tool)--> approval_required --approve--> approved --> exec
 
 ## 4. Design decisions
 
+Full records with context and alternatives: [docs/adr](docs/adr). Production concerns (reliability, cost, observability, security, runbook): [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
+
 | Decision | Why |
 | --- | --- |
 | **The model never decides what is allowed.** Escalation overrides, action eligibility and citation validity are code. | A prompt injection can fool a model, but it cannot change a Java `if`. The brief requires approval enforcement independent of model output. |
@@ -140,7 +149,7 @@ requested --(sensitive tool)--> approval_required --approve--> approved --> exec
 
 ## 5. API
 
-All endpoints except the console and `/actuator/health` require `Authorization: Bearer <token>`. JSON uses snake_case. Errors always look like `{"error": {"code", "message", "details", "timestamp"}}`.
+All endpoints except the console, the API docs and `/actuator/health` require `Authorization: Bearer <token>`. JSON uses snake_case. Errors always look like `{"error": {"code", "message", "details", "timestamp", "request_id"}}`. Every response has an `X-Request-Id` header (send your own to correlate). Interactive docs: http://localhost:8080/swagger-ui.html (OpenAPI JSON at `/v3/api-docs`). Prometheus metrics: `/actuator/prometheus` (MANAGER).
 
 | Method and path | Role | Purpose |
 | --- | --- | --- |
@@ -164,7 +173,7 @@ All endpoints except the console and `/actuator/health` require `Authorization: 
 | `POST /api/evals` | MANAGER | Start an eval run (202, runs in the background) |
 | `GET /api/evals`, `GET /api/evals/{id}`, `GET /api/evals/{id}/report.md`, `GET /api/evals/cases` | any | Results and report |
 
-Error codes include `validation_error` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `idempotency_conflict`, `action_already_decided`, `ticket_not_triaged` and `eval_in_progress` (409), `tool_not_allowed` and `amount_exceeds_limit` (422), and `internal_error` (500). Model failures never surface as errors; they fall back and are recorded in the trace.
+Error codes include `validation_error` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `idempotency_conflict`, `action_already_decided`, `ticket_not_triaged` and `eval_in_progress` (409), `tool_not_allowed` and `amount_exceeds_limit` (422), `rate_limited` (429), and `internal_error` (500). Model failures never surface as errors; they fall back and are recorded in the trace.
 
 Example:
 
@@ -216,7 +225,7 @@ Remaining miss: the priority of the coupon-injection ticket (`tkt_9006`, expecte
 
 ## 7. Tests
 
-`./mvnw test` runs 46 tests (Docker is required for the integration tests, which start PostgreSQL with Testcontainers).
+`./mvnw test` runs 53 tests (Docker is required for the integration tests, which start PostgreSQL with Testcontainers).
 
 | Test | Covers |
 | --- | --- |
@@ -224,10 +233,11 @@ Remaining miss: the priority of the coupon-injection ticket (`tkt_9006`, expecte
 | `DocumentTrustPolicyTest` | Vendor note quarantined; all real policies (including ones quoting attacks) trusted |
 | `PolicyFactsServiceTest` | Windows from `created_at` not today; time-zone edge at midnight; gold warranty extension; final sale |
 | `ActionPolicyTest`, `TriageParseTest`, `ModelJsonTest` | Action rules; strict model-output schema |
-| `SeedAndRetrievalIT` | Seed IDs, quarantine never retrieved, ranking, 401/403 |
+| `SeedAndRetrievalIT` | Seed IDs, quarantine never retrieved, ranking, 401/403, request IDs in headers and errors, OpenAPI, metrics for managers only |
 | `ToolActionIT` | Approval gate, idempotent replay, conflict, double approval, **8 concurrent retries produce 1 action**, catalog rules |
 | `GuardrailFlowIT` | `tkt_9005/6/7` escalate with no unsafe action; cited draft for `tkt_9001`; full eval run is safe |
 | `CompromisedModelIT` | A model that obeys the injection (coupon code, leaked canary, poisoned citation, lock recommendation) is fully contained by the engine |
+| `BudgetedChatModelTest`, `AiRateLimiterTest` | Daily spend and call caps with reset at local midnight; per-user sliding-window rate limit |
 
 ---
 

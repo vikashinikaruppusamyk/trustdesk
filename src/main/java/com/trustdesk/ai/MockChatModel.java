@@ -37,7 +37,8 @@ public class MockChatModel implements ChatModel {
             case DRAFT -> draft(request.context());
             case JUDGE -> throw new AiProviderException("The mock model does not grade answers");
         };
-        return new ChatResult(content, providerName(), modelName(), (System.nanoTime() - start) / 1_000_000, null, null);
+        return new ChatResult(content, providerName(), modelName(), (System.nanoTime() - start) / 1_000_000, null, null,
+                null);
     }
 
     private String triage(Map<String, Object> ctx) {

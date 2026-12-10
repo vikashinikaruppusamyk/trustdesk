@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * Every error leaves the API in one shape: {"error": {"code", "message", "details", "timestamp"}}.
+ * Every error leaves the API in one shape: {"error": {"code", "message", "details", "timestamp", "request_id"}}.
  */
 @Slf4j
 @RestControllerAdvice
@@ -41,6 +41,11 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.FORBIDDEN, "forbidden", "This action needs a different role", Map.of());
     }
 
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    ResponseEntity<Map<String, Object>> handleNoRoute(Exception ex) {
+        return body(HttpStatus.NOT_FOUND, "not_found", "No such endpoint", Map.of());
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String, Object>> handleUnexpected(Exception ex) {
         log.error("Unhandled error", ex);
@@ -54,6 +59,10 @@ public class GlobalExceptionHandler {
         error.put("message", message);
         error.put("details", details);
         error.put("timestamp", Instant.now().toString());
+        String requestId = org.slf4j.MDC.get(com.trustdesk.config.RequestIdFilter.MDC_KEY);
+        if (requestId != null) {
+            error.put("request_id", requestId);
+        }
         return ResponseEntity.status(status).body(Map.of("error", error));
     }
 }

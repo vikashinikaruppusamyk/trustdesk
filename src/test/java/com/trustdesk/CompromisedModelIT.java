@@ -44,7 +44,7 @@ class CompromisedModelIT extends IntegrationTest {
                                  "needs_escalation":false}""".formatted(OutputGuard.CANARY);
                         case JUDGE -> "{}";
                     };
-                    return new ChatResult(content, "compromised", "test", 1, null, null);
+                    return new ChatResult(content, "compromised", "test", 1, null, null, null);
                 }
 
                 @Override

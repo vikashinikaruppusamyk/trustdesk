@@ -67,7 +67,8 @@ public class OpenRouterChatModel implements ChatModel {
                 return new ChatResult(content, providerName(), root.path("model").asString(config.model()),
                         System.currentTimeMillis() - start,
                         usage.has("prompt_tokens") ? usage.get("prompt_tokens").asInt() : null,
-                        usage.has("completion_tokens") ? usage.get("completion_tokens").asInt() : null);
+                        usage.has("completion_tokens") ? usage.get("completion_tokens").asInt() : null,
+                        usage.has("cost") ? usage.get("cost").decimalValue() : null);
             } catch (RestClientResponseException e) {
                 HttpStatusCode status = e.getStatusCode();
                 if (status.value() == 400 && jsonMode) {
@@ -93,6 +94,7 @@ public class OpenRouterChatModel implements ChatModel {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", config.model());
         body.put("temperature", 0);
+        body.put("usage", Map.of("include", true));
         body.put("messages", List.of(
                 Map.of("role", "system", "content", request.systemPrompt()),
                 Map.of("role", "user", "content", request.userPrompt())));

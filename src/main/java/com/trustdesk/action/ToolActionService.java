@@ -5,6 +5,7 @@ import com.trustdesk.common.Ids;
 import com.trustdesk.common.Json;
 import com.trustdesk.ticket.Ticket;
 import com.trustdesk.ticket.TicketService;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -39,6 +40,7 @@ public class ToolActionService {
     private final ToolExecutor executor;
     private final TicketService tickets;
     private final TransactionTemplate tx;
+    private final MeterRegistry registry;
 
     public record ActionRequest(String ticketId, String toolName, JsonNode payload, String requestedBy) {}
 
@@ -86,6 +88,7 @@ public class ToolActionService {
 
         try {
             ToolAction action = tx.execute(status -> create(tool, ticket, payload, key, hash, req.requestedBy()));
+            registry.counter("trustdesk.actions.requested", "tool", action.getToolName(), "status", action.getStatus().name()).increment();
             return new Outcome(action, false);
         } catch (DataIntegrityViolationException race) {
             // Two identical requests raced; the unique key let one win. Answer the loser with the winner.
@@ -124,6 +127,7 @@ public class ToolActionService {
             throw ApiException.conflict("idempotency_conflict",
                     "This idempotency key was already used for a different request");
         }
+        registry.counter("trustdesk.actions.idempotent_replays", "tool", existing.getToolName()).increment();
         return new Outcome(existing, true);
     }
 
@@ -159,7 +163,9 @@ public class ToolActionService {
         }
         a.setUpdatedAt(OffsetDateTime.now());
         try {
-            return actions.saveAndFlush(a);
+            ToolAction saved = actions.saveAndFlush(a);
+            registry.counter("trustdesk.actions.decisions", "tool", a.getToolName(), "decision", approve ? "approved" : "rejected", "status", a.getStatus().name()).increment();
+            return saved;
         } catch (ObjectOptimisticLockingFailureException | DataIntegrityViolationException e) {
             throw ApiException.conflict("action_already_decided", "Another reviewer decided this action first");
         }

@@ -1,6 +1,9 @@
 package com.trustdesk.ai;
 
+import com.trustdesk.config.LimitsProperties;
 import com.trustdesk.config.TrustDeskProperties;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,8 +13,13 @@ import org.springframework.context.annotation.Configuration;
 public class AiConfig {
 
     @Bean
-    ChatModel chatModel(TrustDeskProperties props) {
-        TrustDeskProperties.Ai ai = props.ai();
+    ChatModel chatModel(TrustDeskProperties props, LimitsProperties limits, MeterRegistry registry) {
+        ChatModel budgeted = new BudgetedChatModel(provider(props.ai()), limits.dailyBudgetUsd(), limits.dailyCallLimit(),
+                props.businessZone(), Clock.systemUTC());
+        return new MeteredChatModel(budgeted, registry);
+    }
+
+    private static ChatModel provider(TrustDeskProperties.Ai ai) {
         if (ai.isMock()) {
             log.info("AI provider: mock (deterministic, no network)");
             return new MockChatModel();

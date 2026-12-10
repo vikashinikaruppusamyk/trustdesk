@@ -36,7 +36,10 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: trustdesk
 
 trustdesk:
   data-dir: ${TRUSTDESK_DATA_DIR:./data}
@@ -55,11 +58,17 @@ trustdesk:
     connect-timeout: 5s
     read-timeout: ${AI_READ_TIMEOUT:60s}
     max-retries: 2
+  limits:
+    ai-requests-per-minute: ${AI_RATE_LIMIT_PER_MINUTE:20}
+    daily-budget-usd: ${AI_DAILY_BUDGET_USD:0.50}
+    daily-call-limit: ${AI_DAILY_CALL_LIMIT:1000}
   eval:
     cases-file: eval_cases.jsonl
     # LLM-as-judge for answer requirements; only runs with a real provider.
     judge-enabled: ${EVAL_JUDGE_ENABLED:true}
 
 logging:
+  pattern:
+    correlation: "[%X{request_id:-}] "
   level:
     com.trustdesk: INFO
