@@ -22,7 +22,7 @@ Prerequisites: Docker Desktop (with WSL 2 on Windows). Nothing else.
 
 ```bash
 git clone <this repo> trustdesk && cd trustdesk
-cp .env.example .env          # optional: defaults to the free mock model
+cp .env.example .env
 docker compose up --build
 ```
 
@@ -41,20 +41,21 @@ Edit `.env`:
 
 ```env
 AI_PROVIDER=openrouter
-OPENROUTER_API_KEY=sk-or-...           # never commit this; .env is git-ignored
-OPENROUTER_MODEL=google/gemma-4-31b-it:free
+OPENAI_API_KEY=sk-or-...
+OPENAI_BASE_URL=https://openrouter.ai/api/v1
+OPENROUTER_MODEL=openai/gpt-4o-mini
 ```
 
-Then `docker compose up --build` again. Any OpenAI-compatible endpoint works by also setting `OPENROUTER_BASE_URL` (for example OpenAI, Groq, or a local Ollama at `http://host.docker.internal:11434/v1`).
+Then run `docker compose up --build` again. `.env` is git-ignored, so the key stays local. Any OpenAI-compatible endpoint works by changing `OPENAI_BASE_URL` and the model (for example OpenAI, Groq, or a local Ollama at `http://host.docker.internal:11434/v1`).
 
 ### Environment variables
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `AI_PROVIDER` | `mock` | `mock` (deterministic, no network) or `openrouter` |
-| `OPENROUTER_API_KEY` | empty | Required when `AI_PROVIDER=openrouter`; startup fails fast without it |
-| `OPENROUTER_MODEL` | `google/gemma-4-31b-it:free` | Any model ID on OpenRouter |
-| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | Any OpenAI-compatible endpoint |
+| `OPENAI_API_KEY` | empty | Required when `AI_PROVIDER=openrouter`; startup fails fast without it. `OPENROUTER_API_KEY` also works |
+| `OPENAI_BASE_URL` | `https://openrouter.ai/api/v1` | Any OpenAI-compatible endpoint. `OPENROUTER_BASE_URL` also works |
+| `OPENROUTER_MODEL` | `openai/gpt-4o-mini` | Any model ID on OpenRouter |
 | `AI_READ_TIMEOUT` | `60s` | Per-call model timeout (connect timeout is 5 s) |
 | `EVAL_JUDGE_ENABLED` | `true` | LLM-as-judge for free-text answer requirements (real provider only) |
 | `AGENT_TOKEN`, `MANAGER_TOKEN` | demo values | Bearer tokens for the two roles |

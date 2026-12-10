@@ -20,7 +20,7 @@ public class AiConfig {
             throw new IllegalStateException("Unknown AI_PROVIDER '" + ai.provider() + "'. Use 'mock' or 'openrouter'.");
         }
         if (ai.apiKey() == null || ai.apiKey().isBlank()) {
-            throw new IllegalStateException("AI_PROVIDER=openrouter needs OPENROUTER_API_KEY. Set it in .env or use AI_PROVIDER=mock.");
+            throw new IllegalStateException("AI_PROVIDER=openrouter needs OPENAI_API_KEY (or OPENROUTER_API_KEY).");
         }
         log.info("AI provider: openrouter, model {}", ai.model());
         return new OpenRouterChatModel(ai);
