@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrustDesk Console</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">TrustDesk <span class="muted">support console</span></div>
+  <nav class="tabs" id="tabs" hidden>
+    <button data-tab="tickets" class="active">Tickets</button>
+    <button data-tab="actions">Actions</button>
+    <button data-tab="evals">Evaluations</button>
+    <button data-tab="kb">Knowledge base</button>
+  </nav>
+  <div class="who" id="who"></div>
+</header>
+
+<section id="login" class="login card">
+  <h2>Sign in</h2>
+  <p class="muted">Paste a demo token from your <code>.env</code> file. Agent tokens can triage, draft and request actions; manager tokens can also approve actions and run evaluations.</p>
+  <form id="login-form">
+    <input id="token" type="password" placeholder="Bearer token" autocomplete="off" required>
+    <button type="submit" class="primary">Sign in</button>
+  </form>
+  <p id="login-error" class="error"></p>
+</section>
+
+<main id="app" hidden>
+  <section data-panel="tickets" class="split">
+    <aside class="card list" id="ticket-list"></aside>
+    <div class="detail" id="ticket-detail"><div class="card muted">Select a ticket.</div></div>
+  </section>
+
+  <section data-panel="actions" hidden>
+    <div class="card">
+      <h2>Tool actions</h2>
+      <p class="muted">Every sensitive action waits here for a manager. Nothing runs without an approval record.</p>
+      <div id="action-table"></div>
+    </div>
+  </section>
+
+  <section data-panel="evals" hidden>
+    <div class="card">
+      <div class="row between">
+        <h2>Evaluation runs</h2>
+        <button id="run-eval" class="primary manager-only">Run evaluation</button>
+      </div>
+      <p class="muted">Runs every case in <code>data/eval_cases.jsonl</code> through triage and drafting, in the background.</p>
+      <div id="eval-runs"></div>
+    </div>
+    <div id="eval-detail"></div>
+  </section>
+
+  <section data-panel="kb" hidden>
+    <div class="card">
+      <h2>Knowledge base</h2>
+      <form id="kb-search" class="row">
+        <input id="kb-q" placeholder="Search policies, e.g. damaged item replacement">
+        <label class="check"><input type="checkbox" id="kb-quarantined"> include quarantined</label>
+        <button class="primary">Search</button>
+      </form>
+      <div id="kb-results"></div>
+      <h3>Documents</h3>
+      <div id="kb-docs"></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="modal">
+  <div class="row between"><h3 id="modal-title"></h3><button id="modal-close">Close</button></div>
+  <pre id="modal-body"></pre>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

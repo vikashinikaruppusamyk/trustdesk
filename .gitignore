@@ -4,3 +4,18 @@ trustdesk_seed.db
 __pycache__/
 .DS_Store
 
+
+# Java / Maven
+target/
+.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+
+# Secrets and local output
+.env
+reports/
