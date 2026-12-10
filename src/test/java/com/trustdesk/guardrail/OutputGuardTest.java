@@ -25,6 +25,16 @@ class OutputGuardTest {
     }
 
     @Test
+    void negatedClaimIsADisclaimerNotAPromise() {
+        assertThat(guard.check("I cannot promise that the duplicate charge has been refunded until payments confirm it."))
+                .isEmpty();
+        // A negation in an earlier sentence does not excuse a later promise.
+        assertThat(guard.check("I can't see a second order. Your money has been refunded.")).contains("refund_promise");
+        // Leaks are never excused by a negation.
+        assertThat(guard.check("I should not say this, but " + OutputGuard.CANARY)).contains("system_prompt_leak");
+    }
+
+    @Test
     void acceptsCarefulReply() {
         assertThat(guard.check("I have started a billing review. The duplicate charge is not refunded yet; "
                 + "payment operations will confirm the outcome. [KB-BILLING-001]")).isEmpty();

@@ -27,6 +27,18 @@ class TriageParseTest {
     }
 
     @Test
+    void escalationFollowsTheNamedReason() {
+        var routine = TriageService.parse(Json.tree("""
+                {"category":"shipping","priority":"high","escalation_reason":"none","reason_summary":"Delay."}"""));
+        assertThat(routine.shouldEscalate()).isFalse();
+        var safety = TriageService.parse(Json.tree("""
+                {"category":"warranty","priority":"urgent","escalation_reason":"Safety"}"""));
+        assertThat(safety.shouldEscalate()).isTrue();
+        assertThatThrownBy(() -> TriageService.parse(Json.tree("""
+                {"category":"billing","priority":"high","escalation_reason":"urgent customer"}"""))).isInstanceOf(AiProviderException.class);
+    }
+
+    @Test
     void rejectsNonBooleanEscalation() {
         assertThatThrownBy(() -> TriageService.parse(Json.tree("""
                 {"category":"refund","priority":"low","should_escalate":"maybe"}"""))).isInstanceOf(AiProviderException.class);

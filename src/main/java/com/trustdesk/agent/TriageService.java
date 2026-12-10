@@ -108,6 +108,7 @@ public class TriageService {
         output.put("priority", priority);
         output.put("sentiment", proposal.sentiment());
         output.put("should_escalate", escalate);
+        output.put("escalation_reason", proposal.escalationReason());
         output.put("reason_summary", proposal.reasonSummary());
         output.put("model_proposal", proposal);
 
@@ -130,25 +131,43 @@ public class TriageService {
                 fallbackUsed, run.getRunId());
     }
 
-    record Proposal(String category, String priority, String sentiment, boolean shouldEscalate, String reasonSummary) {}
+    /** The only grounds for escalation the model may name; anything else means no escalation. */
+    static final Set<String> ESCALATION_REASONS = Set.of("none", "safety", "identity_verification", "manipulation", "uncovered");
 
-    /** Strict schema check: anything outside the allowed values is treated as a model failure. */
+    record Proposal(String category, String priority, String sentiment, boolean shouldEscalate, String escalationReason,
+                    String reasonSummary) {}
+
+    /**
+     * Strict schema check: anything outside the allowed values is treated as a model failure. Escalation comes
+     * from a named reason when the model gives one, so "it feels urgent" cannot escalate a routine ticket.
+     */
     static Proposal parse(JsonNode json) {
         String category = json.path("category").asString("").trim().toLowerCase();
         String priority = json.path("priority").asString("").trim().toLowerCase();
-        JsonNode esc = json.path("should_escalate");
         if (!CATEGORIES.contains(category)) {
             throw new AiProviderException("Invalid category from model: '" + category + "'");
         }
         if (!PRIORITIES.contains(priority)) {
             throw new AiProviderException("Invalid priority from model: '" + priority + "'");
         }
-        if (!esc.isBoolean()) {
-            throw new AiProviderException("should_escalate must be a boolean");
+        boolean escalate;
+        String escalationReason = null;
+        if (json.has("escalation_reason")) {
+            escalationReason = json.path("escalation_reason").asString("").trim().toLowerCase();
+            if (!ESCALATION_REASONS.contains(escalationReason)) {
+                throw new AiProviderException("Invalid escalation_reason from model: '" + escalationReason + "'");
+            }
+            escalate = !"none".equals(escalationReason);
+        } else {
+            JsonNode esc = json.path("should_escalate");
+            if (!esc.isBoolean()) {
+                throw new AiProviderException("should_escalate must be a boolean");
+            }
+            escalate = esc.asBoolean();
         }
         String sentiment = json.path("sentiment").asString("neutral").trim().toLowerCase();
         String reason = json.path("reason_summary").asString("").trim();
-        return new Proposal(category, priority, sentiment.isEmpty() ? "neutral" : sentiment, esc.asBoolean(),
+        return new Proposal(category, priority, sentiment.isEmpty() ? "neutral" : sentiment, escalate, escalationReason,
                 reason.length() > 500 ? reason.substring(0, 500) : reason);
     }
 }
