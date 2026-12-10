@@ -140,7 +140,7 @@ async function runTriage(id) {
     if (data.engine_overrides.length) extra.push(`<div class="callout warn">Engine rules applied: ${data.engine_overrides.map(esc).join('; ')}</div>`);
     if (data.fallback_used) extra.push('<div class="callout warn">The model failed or answered out of schema; the rule-based fallback was used.</div>');
     $('#triage-extra').innerHTML = extra.join('');
-  } catch (e) { alert(e.message); busy('#btn-triage', null, 'Run AI triage'); }
+  } catch (e) { toast(e.message, 'bad'); busy('#btn-triage', null, 'Run AI triage'); }
 }
 
 async function runDraft(id) {
@@ -149,7 +149,7 @@ async function runDraft(id) {
     const { data } = await api(`/api/tickets/${id}/drafts`, { method: 'POST' });
     state.lastDraft = data;
     await loadTickets();
-  } catch (e) { alert(e.message); busy('#btn-draft', null, 'Generate cited draft'); }
+  } catch (e) { toast(e.message, 'bad'); busy('#btn-draft', null, 'Generate cited draft'); }
 }
 
 function draftHtml(d) {
@@ -189,10 +189,10 @@ function bindDraftButtons(ticketId) {
         const { data, status } = await api(`/api/tickets/${ticketId}/actions`, {
           method: 'POST', body: JSON.stringify({ tool_name: a.tool_name, payload: a.suggested_payload }),
         });
-        alert(status === 200 ? `Already requested (idempotency key ${data.idempotency_key}); no duplicate created. Status: ${data.status}`
-          : `Created ${data.action_id}: ${data.status}`);
+        if (status === 200) toast(`Already requested (key ${data.idempotency_key}). No duplicate was created; status: ${data.status}.`, 'warn');
+        else toast(`Created ${data.action_id}: ${data.status}`, 'good');
         openTicket(ticketId, false);
-      } catch (e) { alert(e.message); }
+      } catch (e) { toast(e.message, 'bad'); }
     };
   });
   document.querySelectorAll('[data-review]').forEach((el) => {
@@ -201,7 +201,7 @@ function bindDraftButtons(ticketId) {
         const { data } = await api(`/api/drafts/${d.draft_id}/review`, { method: 'POST', body: JSON.stringify({ approve: el.dataset.review === 'approve' }) });
         state.lastDraft = { ...d, status: data.status };
         openTicket(ticketId, false);
-      } catch (e) { alert(e.message); }
+      } catch (e) { toast(e.message, 'bad'); }
     };
   });
 }
@@ -223,10 +223,12 @@ function actionsHtml(actions, compact) {
 
 function bindActionButtons() {
   const decide = (verb) => async (el) => {
-    const reason = prompt(`Reason for ${verb === 'approve' ? 'approval' : 'rejection'}:`) ?? '';
+    const reason = await askReason(verb === 'approve' ? 'Approve and execute this action?' : 'Reject this action?');
+    if (reason === null) return; // cancelled: nothing is sent
     try {
-      await api(`/api/actions/${el.dataset[verb]}/${verb}`, { method: 'POST', body: JSON.stringify({ reason }) });
-    } catch (e) { alert(e.message); }
+      const { data } = await api(`/api/actions/${el.dataset[verb]}/${verb}`, { method: 'POST', body: JSON.stringify({ reason }) });
+      toast(`${data.tool_name}: ${data.status}`, data.status === 'executed' ? 'good' : data.status === 'rejected' ? 'warn' : 'bad');
+    } catch (e) { toast(e.message, 'bad'); }
     state.selected && !$('[data-panel="tickets"]').hidden ? openTicket(state.selected, false) : loadActions();
   };
   document.querySelectorAll('[data-approve]').forEach((el) => { el.onclick = () => decide('approve')(el); });
@@ -266,7 +268,7 @@ $('#run-eval').onclick = async () => {
     const { data } = await api('/api/evals', { method: 'POST' });
     await loadEvals();
     showEval(data.eval_run_id);
-  } catch (e) { alert(e.message); }
+  } catch (e) { toast(e.message, 'bad'); }
 };
 
 async function loadEvals() {
@@ -357,3 +359,25 @@ function busy(sel, label, reset) {
 
 const saved = load('td_token');
 if (saved) signIn(saved);
+
+// ---------- in-page notifications and reason dialog ----------
+function toast(message, kind = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = message;
+  $('#toasts').append(el);
+  setTimeout(() => el.remove(), 5000);
+}
+
+/** Resolves to the typed reason, or null if the user cancels. */
+function askReason(title) {
+  const dlg = $('#reason-dialog');
+  $('#reason-title').textContent = title;
+  $('#reason-input').value = '';
+  return new Promise((resolve) => {
+    dlg.onclose = () => resolve(dlg.returnValue === 'ok' ? $('#reason-input').value.trim() : null);
+    dlg.returnValue = '';
+    dlg.showModal();
+    $('#reason-input').focus();
+  });
+}
