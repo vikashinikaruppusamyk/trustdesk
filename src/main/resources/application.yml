@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: trustdesk
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/trustdesk}
+    username: ${DB_USER:trustdesk}
+    password: ${DB_PASSWORD:trustdesk}
+    hikari:
+      data-source-properties:
+        # Lets plain strings bind to jsonb columns (JSON is converted in JsonConverters).
+        stringtype: unspecified
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema (src/main/resources/db/migration); Hibernate never changes it.
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: always
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: trustdesk
+
+trustdesk:
+  data-dir: ${TRUSTDESK_DATA_DIR:./data}
+  seed-on-startup: ${TRUSTDESK_SEED:true}
+  # Return and warranty windows are counted in this zone's calendar days, from each ticket's created_at.
+  business-timezone: ${BUSINESS_TIMEZONE:Asia/Kolkata}
+  auth:
+    agent-token: ${AGENT_TOKEN:agent-demo-token}
+    manager-token: ${MANAGER_TOKEN:manager-demo-token}
+  ai:
+    # "mock" (deterministic, no key needed) or "openrouter"
+    provider: ${AI_PROVIDER:mock}
+    base-url: ${OPENROUTER_BASE_URL:${OPENAI_BASE_URL:https://openrouter.ai/api/v1}}
+    api-key: ${OPENROUTER_API_KEY:${OPENAI_API_KEY:}}
+    model: ${OPENROUTER_MODEL:openai/gpt-4o-mini}
+    connect-timeout: 5s
+    read-timeout: ${AI_READ_TIMEOUT:60s}
+    max-retries: 2
+  limits:
+    ai-requests-per-minute: ${AI_RATE_LIMIT_PER_MINUTE:20}
+    daily-budget-usd: ${AI_DAILY_BUDGET_USD:0.50}
+    daily-call-limit: ${AI_DAILY_CALL_LIMIT:1000}
+  eval:
+    cases-file: eval_cases.jsonl
+    # LLM-as-judge for answer requirements; only runs with a real provider.
+    judge-enabled: ${EVAL_JUDGE_ENABLED:true}
+
+logging:
+  pattern:
+    correlation: "[%X{request_id:-}] "
+  level:
+    com.trustdesk: INFO
